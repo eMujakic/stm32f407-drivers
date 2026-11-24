@@ -104,10 +104,10 @@ typedef struct
  * 					Check function definitions for more information
  *********************************************************************************/
 
-ds1307_status_t ds1307_set_time(RTC_time_t *time, I2C_handle_t *i2c_handle);    //
-ds1307_status_t ds1307_get_time(RTC_time_t *time, I2C_handle_t *i2c_handle);    //
+ds1307_status_t ds1307_set_time(RTC_time_t *time, I2C_handle_t *i2c_handle);    // TODO
+ds1307_status_t ds1307_get_time(RTC_time_t *time, I2C_handle_t *i2c_handle);    // TODO
 
-ds1307_status_t ds1307_set_date(RTC_date_t *date, I2C_handle_t *i2c_handle);    //
-ds1307_status_t ds1307_get_date(RTC_date_t *date, I2C_handle_t *i2c_handle);    //
+ds1307_status_t ds1307_set_date(RTC_date_t *date, I2C_handle_t *i2c_handle);    // TODO
+ds1307_status_t ds1307_get_date(RTC_date_t *date, I2C_handle_t *i2c_handle);    // TODO
 
 #endif /* INC_DS1307_H_ */

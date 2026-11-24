@@ -209,6 +209,74 @@ ds1307_status_t ds1307_set_time(RTC_time_t *time, I2C_handle_t *i2c_handle)
 
     return ds1307_MapI2CStatus(status);
 }
+
+/**************************************************************************
+ * @fn		ds1307_get_time
+ *
+ * @brief	Reads and decodes the DS1307 time registers.
+ *
+ * @param[out] time		    Pointer to time struct which will be populated.
+ * @param[in] i2c_handle    i2c handle to communicate with.
+ *
+ * @return	DS1307_OK: Time registers were read and decoded successfully.
+ *          DS1307_INVALID_PARAM: A null-pointer was passed.
+ *          DS1307_ERROR_I2C: The I2C driver-layer returned an error.
+ *          DS1307_ERROR_NACK: The module failed to ACK.
+ * 
+ * @note    The decoded time values are not validated.
+ * 
+ * @note    The output structure is not changed if an I2C error occurs.
+ ***************************************************************************/
+ds1307_status_t ds1307_get_time(RTC_time_t *time, I2C_handle_t *i2c_handle)
+{
+    // validate pointers
+    if (!time || !i2c_handle || !i2c_handle->pI2Cx)
+        return DS1307_INVALID_PARAM;
+
+    uint8_t buf[3]; // rx-buffer
+    
+    // set register pointer with repeated start
+    uint8_t reg = DS1307_REG_SEC;
+    status_t status = I2C_MasterSendData(i2c_handle, &reg, 1U, DS1307_I2C_SLAVE_ADDR, I2C_SR_EN);
+
+    if(status != STATUS_OK)
+        return ds1307_MapI2CStatus(status);
+
+    // receieve time data
+    status = I2C_MasterReceiveData(i2c_handle, buf, sizeof(buf), DS1307_I2C_SLAVE_ADDR, I2C_SR_DI);
+
+    if(status != STATUS_OK)
+        return ds1307_MapI2CStatus(status);
+
+    // ================ Decode Register Values and Store in Pointer ================
+
+    // get seconds
+    time->seconds = bcd_to_bin(buf[0] & 0x7FU);
+
+    // get minutes
+    time->minutes = bcd_to_bin(buf[1] & 0x7FU);
+    
+    // get hrs format
+    uint8_t hr_format = (buf[2] >> DS1307_HRS_FORMAT_BIT) & 0x1U;
+    
+    if (hr_format == DS1307_FORMAT_12_HR)
+    {
+        time->time_format = DS1307_FORMAT_12_HR;
+        time->hours = bcd_to_bin(buf[2] & 0x1FU);
+        time->am_pm = (buf[2] >> DS1307_HRS_AM_PM_BIT) & 0x1U;
+    }
+    else // 24-hr format
+    {
+        time->time_format = DS1307_FORMAT_24_HR;
+        time->hours = bcd_to_bin(buf[2] & 0x3FU);
+
+        // don't-care in 24-hr mode
+        time->am_pm = DS1307_AM;
+    }
+    
+    return DS1307_OK;
+}
+
 /**************************************************************************
  * @fn		ds1307_set_date
  *
