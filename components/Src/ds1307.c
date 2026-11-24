@@ -329,3 +329,59 @@ ds1307_status_t ds1307_set_date(RTC_date_t *date, I2C_handle_t *i2c_handle)
     return ds1307_MapI2CStatus(status);
 }
 
+/**************************************************************************
+ * @fn		ds1307_get_date
+ *
+ * @brief	Reads and decodes the DS1307 date registers.
+ *
+ * @param[out] date		    Pointer to date struct which will be populated.
+ * @param[in]  i2c_handle   i2c handle to communicate with.
+ *
+ * @return	DS1307_OK: Date registers were read and decoded successfully.
+ *          DS1307_INVALID_PARAM: A null-pointer was passed.
+ *          DS1307_ERROR_I2C: The I2C driver-layer returned an error.
+ *          DS1307_ERROR_NACK: The module failed to ACK.
+ * 
+ * @note    The decoded date values are not validated.
+ * 
+ * @note    The output structure is not changed if an I2C error occurs.
+ * 
+ * @note    The decoded year value includes DS1307_YEAR_BASE.
+ ***************************************************************************/
+ds1307_status_t ds1307_get_date(RTC_date_t *date, I2C_handle_t *i2c_handle)
+{
+    // validate pointers
+    if (!date || !i2c_handle || !i2c_handle->pI2Cx)
+        return DS1307_INVALID_PARAM;
+    
+    uint8_t buf[4]; // rx-buffer
+
+    // set register pointer with repeated start
+    uint8_t reg = DS1307_REG_DAY;
+    status_t status = I2C_MasterSendData(i2c_handle, &reg, 1U, DS1307_I2C_SLAVE_ADDR, I2C_SR_EN);
+
+    if(status != STATUS_OK)
+        return ds1307_MapI2CStatus(status);
+
+    // receive date data
+    status = I2C_MasterReceiveData(i2c_handle, buf, sizeof(buf), DS1307_I2C_SLAVE_ADDR, I2C_SR_DI);
+
+    if(status != STATUS_OK)
+        return ds1307_MapI2CStatus(status);
+
+    // ================ Decode Register Values and Store in Pointer ================
+
+    // decode and store day
+    date->day = bcd_to_bin(buf[0] & 0x7U);
+
+    // decode and store date
+    date->date = bcd_to_bin(buf[1] & 0x3FU);
+
+    // decode and store month
+    date->month = bcd_to_bin(buf[2] & 0x1FU);
+
+    // decode and store year
+    date->year = DS1307_YEAR_BASE + bcd_to_bin(buf[3]);
+
+    return DS1307_OK;
+}
