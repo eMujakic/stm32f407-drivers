@@ -5,4 +5,259 @@
  *      Author: ernad
  */
 
+#include "ds1307.h"
+
+// ***************************************************************
+// ******************* PRIVATE HELPER FUNCTIONS ******************
+// ***************************************************************
+
+// converts a binary byte to BCD
+static uint8_t bin_to_bcd(uint8_t bin)
+{
+    uint8_t tens    = bin / 10U;
+    uint8_t units   = bin - (tens*10U);
+
+    return (uint8_t)((tens << 4U) | units);
+}
+
+// converts a BCD byte to binary
+static uint8_t bcd_to_bin(uint8_t bcd)
+{
+    uint8_t tens    = (bcd >> 4U);
+    uint8_t units   = (bcd & 0xFU);
+    
+    return (uint8_t) ((tens*10U) + units);
+}
+
+/**************************************************************************
+ * @fn		ds1307_IsValidTime
+ *
+ * @brief	validates the pointer and members of an RTC_time_t struct.
+ *
+ * @param[in] time		Pointer to time struct.
+ *
+ * @return	0U: The struct pointer or members are invalid.
+ *          1U: The struct pointer and members are valid.
+ ***************************************************************************/
+static uint8_t ds1307_IsValidTime(RTC_time_t *time)
+{
+    // validate pointer
+    if (!time)
+    {
+        return 0U;
+    }
+
+    // validate time
+    if (time->seconds > DS1307_MAX_SECONDS  ||
+        time->minutes > DS1307_MAX_MINUTES  ||
+        time->time_format > DS1307_FORMAT_12_HR)
+    {
+        return 0U;
+    }
+
+    // valiate am/pm
+    if ((time->time_format == DS1307_FORMAT_12_HR) && (time->am_pm > DS1307_PM))
+    {
+        return 0U;
+    }
+
+    // validate hours
+    if ((time->time_format == DS1307_FORMAT_12_HR && (time->hours > 12U || time->hours < 1U)) ||
+        time->hours > 23U)
+    {
+        return 0U;
+    }
+    return 1U;
+}
+
+/**************************************************************************
+ * @fn		ds1307_IsValidDate
+ *
+ * @brief	validates the pointer and members of an RTC_date_t struct.
+ *
+ * @param[in] date		Pointer to date struct.
+ *
+ * @return	0U: The struct pointer or members are invalid.
+ *          1U: The struct pointer and members are valid.
+ ***************************************************************************/
+static uint8_t ds1307_IsValidDate(RTC_date_t *date)
+{
+    if (!date)
+    {
+        return 0U;
+    }
+
+    // TODO: add leap-year handling
+
+    // validate month
+    if ((date->month < 1U) || (date->month > DS1307_MAX_MONTH))
+    {
+        return 0U;
+    }
+
+    static const uint8_t days_in_month[12] =
+    {
+        31U, 28U, 31U, 30U, 31U, 30U,
+        31U, 31U, 30U, 31U, 30U, 31U
+    };
+
+    // validate date
+    if ((date->date < 1U) || (date->date > days_in_month[date->month - 1U]))
+    {
+        return 0U;
+    }
+
+    // validate year
+    if ((date->year < DS1307_YEAR_BASE) || (date->year > (DS1307_YEAR_BASE + DS1307_MAX_YEAR_OFFSET)))
+    {
+        return 0U;
+    }
+
+    // validate day
+    if ((date->day < 1U) || (date->day > DS1307_MAX_DAY))
+    {
+        return 0U;
+    }
+
+    return 1U;
+}
+
+/**************************************************************************
+ * @fn		ds1307_MapI2CStatus
+ *
+ * @brief	Maps an I2C-driver status to corresponding ds1307 status.
+ *
+ * @param[in] status    Status returned by i2c api.
+ *
+ * @return	corresponding ds1307 status.
+ ***************************************************************************/
+static ds1307_status_t ds1307_MapI2CStatus(status_t status)
+{
+    if (status == STATUS_OK)
+        return DS1307_OK;
+    
+    if (status == STATUS_NACK)
+        return DS1307_ERROR_NACK;
+    
+    return DS1307_ERROR_I2C;
+}
+
+// ***************************************************************
+// ********************* API IMPLEMENTATIONS *********************
+// ***************************************************************
+
+/**************************************************************************
+ * @fn		ds1307_set_time
+ *
+ * @brief	Sets the seconds, minutes, and hour registers in the DS1307.
+ *
+ * @details
+ * Clears CH to enable oscillation.
+ *
+ * @param[in] time		    desired time to configure the module to.
+ * @param[in] i2c_handle    i2c handle to communicate with.
+ *
+ * @return	DS1307_OK: Time was set successfully.
+ *          DS1307_INVALID_PARAM: An invalid argument was passed.
+ *          DS1307_ERROR_I2C: The I2C driver returned an error.
+ *          DS1307_ERROR_NACK: The module did not ack its address.
+ ***************************************************************************/
+ds1307_status_t ds1307_set_time(RTC_time_t *time, I2C_handle_t *i2c_handle)
+{
+    // validate time struct
+    if (ds1307_IsValidTime(time) == 0U)
+    {
+        return DS1307_INVALID_PARAM;
+    }
+
+    // validate i2c pointers
+    if (!i2c_handle || !i2c_handle->pI2Cx)
+    {
+        return DS1307_INVALID_PARAM;
+    }
+
+    uint8_t buf[4]; // data buffer to transmit
+
+    // set start-register address value
+    buf[0] = DS1307_REG_SEC;
+
+    // set seconds register value
+    buf[1] = bin_to_bcd(time->seconds) & (0x7FU); // clear CH to enable oscillator
+
+    // set minute register value
+    buf[2] = bin_to_bcd(time->minutes) & (0x7FU);
+
+    // set hour register value
+    if (time->time_format == DS1307_FORMAT_12_HR)
+    {
+        buf[3] = bin_to_bcd(time->hours) & (0x1FU);
+        buf[3] |= (1U << DS1307_HRS_FORMAT_BIT); // set to 12-hr format
+
+        if (time->am_pm == DS1307_AM)
+            buf[3] &= ~(1U << DS1307_HRS_AM_PM_BIT);    // am
+        else
+            buf[3] |= (1U << DS1307_HRS_AM_PM_BIT);     // pm
+    }
+    else // 24-hr format
+    {
+        buf[3] = bin_to_bcd(time->hours) & (0x3FU);
+        buf[3] &= ~(1U << DS1307_HRS_FORMAT_BIT); // set to 24-hr format
+    }
+
+    // send buffer via i2c
+    status_t status = I2C_MasterSendData(i2c_handle, buf, sizeof(buf), DS1307_I2C_SLAVE_ADDR, I2C_SR_DI);
+
+    return ds1307_MapI2CStatus(status);
+}
+/**************************************************************************
+ * @fn		ds1307_set_date
+ *
+ * @brief	TODO
+ *
+ * @details
+ * TODO
+ *
+ * @param[in] TODO		TODO
+ *
+ * @return	DS1307_OK:
+ *          DS1307_INVALID_PARAM:
+ *
+ * @note	TODO
+ ***************************************************************************/
+ds1307_status_t ds1307_set_date(RTC_date_t *date, I2C_handle_t *i2c_handle)
+{
+    // validate date struct
+    if(ds1307_IsValidDate(date) == 0U)
+    {
+        return DS1307_INVALID_PARAM;
+    }
+
+    // validate i2c pointers
+    if (!i2c_handle || !i2c_handle->pI2Cx)
+    {
+        return DS1307_INVALID_PARAM;
+    }
+
+    uint8_t buf[5];
+
+    // set initial register pointer
+    buf[0] = DS1307_REG_DAY;
+
+    // set day value
+    buf[1] = bin_to_bcd(date->day) & 0x7U;
+
+    // set date value
+    buf[2] = bin_to_bcd(date->date) & 0x3FU;
+
+    // set month value
+    buf[3] = bin_to_bcd(date->month) & 0x1FU;
+
+    // set year value
+    buf[4] = bin_to_bcd(date->year - DS1307_YEAR_BASE);
+
+    // send buffer via i2c
+    status_t status = I2C_MasterSendData(i2c_handle, buf, sizeof(buf), DS1307_I2C_SLAVE_ADDR, I2C_SR_DI);
+
+    return ds1307_MapI2CStatus(status);
+}
 
