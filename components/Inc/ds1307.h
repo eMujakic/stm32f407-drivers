@@ -116,11 +116,4 @@ ds1307_status_t ds1307_set_date(RTC_date_t *date, I2C_handle_t *i2c_handle);
 // Reads and decodes the DS1307 date registers.
 ds1307_status_t ds1307_get_date(RTC_date_t *date, I2C_handle_t *i2c_handle);
 
-// TODO
-ds1307_status_t rtc_time_to_string(RTC_time_t *time, char* buf, uint8_t n);
-
-// TODO
-ds1307_status_t rtc_date_to_string(RTC_date_t *date, char* buf, uint8_t n);
-
-
 #endif /* INC_DS1307_H_ */
