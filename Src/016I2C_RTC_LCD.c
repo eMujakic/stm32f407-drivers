@@ -2,12 +2,16 @@
  * @file		016I2C_RTC_LCD.c
  * @author		ernad
  * @date 		Nov 23, 2026
- * @brief		TODO
+ * @brief		Reads time and date from a DS1307 over I2C1 and displays
+ *				data on 16x2 LCD using a 4-bit parallel interface.
  *
  * @details
- * TODO
+ * Initialises I2C1 on PB6 (SCL) and PB7 (SDA), and configures PD0-PD6 for
+ * LCD control and data signals. Sets the RTC to a predefined time and
+ * date at startup and displays the RTC values approximately every second.
  *
- * @note		TODO
+ * @note		External pull-up resistors are required on SCL and SDA, 
+ *				as internal pull-ups are disabled.
  ***************************************************************************/
 
 #include <stdio.h>
