@@ -385,3 +385,41 @@ ds1307_status_t ds1307_get_date(RTC_date_t *date, I2C_handle_t *i2c_handle)
 
     return DS1307_OK;
 }
+
+/**************************************************************************
+ * @fn		rtc_time_to_string
+ *
+ * @brief	TODO
+ *
+ * @details
+ * TODO
+ *
+ * @param[in] TODO		TODO
+ *
+ * @return	None.
+ *
+ * @note	TODO
+ ***************************************************************************/
+ds1307_status_t rtc_time_to_string(RTC_time_t *time, char* buf, uint8_t n)
+{
+    return DS1307_OK;
+}
+
+/**************************************************************************
+ * @fn		TODO
+ *
+ * @brief	TODO
+ *
+ * @details
+ * TODO
+ *
+ * @param[in] TODO		TODO
+ *
+ * @return	None.
+ *
+ * @note	TODO
+ ***************************************************************************/
+ds1307_status_t rtc_date_to_string(RTC_date_t *date, char* buf, uint8_t n)
+{
+    return DS1307_OK;
+}
